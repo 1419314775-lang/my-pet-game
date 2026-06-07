@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">my-pet-game</string>
+    <string name="title_activity_main">my-pet-game</string>
+    <string name="package_name">com.abby.mypetgame</string>
+    <string name="custom_url_scheme">com.abby.mypetgame</string>
+</resources>

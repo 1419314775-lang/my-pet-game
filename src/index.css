@@ -1,0 +1,15 @@
+/* 基础样式（你的 App 里主要是 inline style，这里只做最小化 reset） */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
