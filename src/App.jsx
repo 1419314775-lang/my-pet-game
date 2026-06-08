@@ -16,6 +16,35 @@ const PET_EMOJIS = { cat: "🐱", rabbit: "🐰", bear: "🐻", hamster: "🐹" 
 const PET_NAMES_DEFAULT = { cat: "奶糖", rabbit: "棉花", bear: "布丁", hamster: "芝麻" };
 const MOOD_LABELS = ["😄 开心", "🙂 普通", "😢 难过"];
 const MOODS = ["happy", "normal", "sad"];
+const MOOD_EMOJIS = ["😄","😊","🥰","😎","🤩","🥳","😌","😜","🤔","😮","😢","😤","😴","🥺","😭","😅","🤗","😋","🫶","💪"];
+
+// Lightbox 组件（图片点击放大）
+function Lightbox({ src, onClose }) {
+  useEffect(() => {
+    const handler = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+  return (
+    <div onClick={onClose} style={{
+      position: "fixed", inset: 0, background: "rgba(0,0,0,0.88)",
+      display: "flex", alignItems: "center", justifyContent: "center",
+      zIndex: 999, padding: 16, cursor: "zoom-out",
+    }}>
+      <img src={src} alt="大图" onClick={e => e.stopPropagation()} style={{
+        maxWidth: "100%", maxHeight: "90vh", borderRadius: 14,
+        objectFit: "contain", boxShadow: "0 8px 40px rgba(0,0,0,0.6)",
+        cursor: "default",
+      }} />
+      <button onClick={onClose} style={{
+        position: "fixed", top: 16, right: 16,
+        background: "rgba(255,255,255,0.15)", border: "none", borderRadius: "50%",
+        width: 36, height: 36, color: "#fff", fontSize: 20, cursor: "pointer",
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}>×</button>
+    </div>
+  );
+}
 
 const FURNITURE = [
   { id: "toy_ball", name: "玩具球", emoji: "🎾", level: 2 },
@@ -242,9 +271,12 @@ function HomePage({ data, onCheckin }) {
 function DiaryPage({ data, onSubmit, onBack }) {
   const [step, setStep] = useState(1);
   const [mood, setMood] = useState(null);
+  const [moodText, setMoodText] = useState("");
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [goal, setGoal] = useState(null);
   const [note, setNote] = useState("");
   const [result, setResult] = useState(null);
+  const [lightboxSrc, setLightboxSrc] = useState(null);
 
   // 新增：图片（本地预览），不做尺寸/大小限制（最终限制取决于浏览器配额）
   const [pickedImages, setPickedImages] = useState([]); // { file, url }
@@ -324,7 +356,7 @@ function DiaryPage({ data, onSubmit, onBack }) {
     setSaving(true);
     try {
       const imageFiles = pickedImages.map(p => p.file);
-      const res = await onSubmit(mood, goal, note, imageFiles);
+      const res = await onSubmit(mood, goal, note, imageFiles, moodText);
       setResult(res);
       setStep(4);
 
@@ -337,7 +369,7 @@ function DiaryPage({ data, onSubmit, onBack }) {
   };
 
   const handleWriteAnother = () => {
-    setStep(checkedInToday ? 3 : 1); setMood(null); setGoal(null); setNote(""); setResult(null);
+    setStep(checkedInToday ? 3 : 1); setMood(null); setGoal(null); setNote(""); setResult(null); setMoodText("");
     for (const p of pickedImagesRef.current) URL.revokeObjectURL(p.url);
     setPickedImages([]);
   };
@@ -422,7 +454,10 @@ function DiaryPage({ data, onSubmit, onBack }) {
                         justifyContent: "center",
                         color: PASTEL.textMuted,
                         fontSize: 11,
-                      }}>
+                        cursor: logImageUrls[id] ? "zoom-in" : "default",
+                      }}
+                        onClick={() => logImageUrls[id] && setLightboxSrc(logImageUrls[id])}
+                      >
                         {logImageUrls[id] ? (
                           <img
                             src={logImageUrls[id]}
@@ -451,7 +486,7 @@ function DiaryPage({ data, onSubmit, onBack }) {
       {step === 1 && (
         <Card>
           <h3 style={{ color: PASTEL.text, marginBottom: 20 }}>今天感觉怎么样？</h3>
-          <div style={{ display: "flex", gap: 12 }}>
+          <div style={{ display: "flex", gap: 12, marginBottom: 20 }}>
             {MOODS.map((m, i) => (
               <button key={m} onClick={() => setMood(m)}
                 style={{
@@ -465,7 +500,43 @@ function DiaryPage({ data, onSubmit, onBack }) {
               </button>
             ))}
           </div>
-          <div style={{ marginTop: 24 }}>
+
+          <div style={{ marginBottom: 16 }}>
+            <p style={{ fontSize: 13, color: PASTEL.textMuted, marginBottom: 8 }}>用自己的话描述心情（可加 emoji）</p>
+            <div style={{ position: "relative" }}>
+              <input
+                value={moodText}
+                onChange={e => setMoodText(e.target.value)}
+                placeholder="今天感觉… 😊✨"
+                maxLength={30}
+                style={{
+                  width: "100%", padding: "10px 44px 10px 14px", borderRadius: 12,
+                  border: `2px solid ${PASTEL.pinkLight}`, fontSize: 15, color: PASTEL.text,
+                  background: PASTEL.beige, outline: "none", boxSizing: "border-box",
+                }}
+              />
+              <button onClick={() => setShowEmojiPicker(v => !v)} style={{
+                position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
+                background: "none", border: "none", fontSize: 20, cursor: "pointer", lineHeight: 1,
+              }}>😊</button>
+            </div>
+            {showEmojiPicker && (
+              <div style={{
+                marginTop: 8, background: PASTEL.white, border: `1px solid ${PASTEL.pinkLight}`,
+                borderRadius: 14, padding: "10px 12px", display: "flex", flexWrap: "wrap", gap: 6,
+              }}>
+                {MOOD_EMOJIS.map(em => (
+                  <button key={em} onClick={() => { setMoodText(v => v + em); setShowEmojiPicker(false); }}
+                    style={{ background: "none", border: "none", fontSize: 22, cursor: "pointer", padding: 2, borderRadius: 8 }}>
+                    {em}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div style={{ textAlign: "right", fontSize: 11, color: PASTEL.textLight, marginTop: 4 }}>{moodText.length}/30</div>
+          </div>
+
+          <div style={{ marginTop: 4 }}>
             <Btn onClick={() => mood && setStep(2)} disabled={!mood} style={{ width: "100%" }}>下一步 →</Btn>
           </div>
         </Card>
@@ -581,7 +652,8 @@ function DiaryPage({ data, onSubmit, onBack }) {
                       overflow: "hidden",
                       border: `1px solid ${PASTEL.pinkLight}`,
                       background: PASTEL.white,
-                    }}>
+                      cursor: "zoom-in",
+                    }} onClick={() => setLightboxSrc(p.url)}>
                       <img
                         src={p.url}
                         alt="预览"
@@ -619,6 +691,7 @@ function DiaryPage({ data, onSubmit, onBack }) {
           </Btn>
         </Card>
       )}
+      {lightboxSrc && <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />}
     </div>
   );
 }
@@ -723,6 +796,48 @@ function RoomPage({ data }) {
 
 function ProfilePage({ data, onReset }) {
   const [showConfirm, setShowConfirm] = useState(false);
+  const [expandedMonths, setExpandedMonths] = useState({});
+  const [lightboxSrc, setLightboxSrc] = useState(null);
+  const [logImageUrls, setLogImageUrls] = useState({});
+
+  // 按月分组日记（最新在前）
+  const monthGroups = (() => {
+    const groups = {};
+    for (const log of data.logs) {
+      const month = log.date.slice(0, 7);
+      if (!groups[month]) groups[month] = [];
+      groups[month].push(log);
+    }
+    return Object.entries(groups)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([month, logs]) => ({ month, logs: [...logs].reverse() }));
+  })();
+
+  // 展开某月时加载图片
+  useEffect(() => {
+    const openMonths = Object.keys(expandedMonths).filter(m => expandedMonths[m]);
+    const ids = Array.from(new Set(
+      data.logs
+        .filter(l => openMonths.includes(l.date.slice(0, 7)))
+        .flatMap(l => l.images || [])
+    )).filter(id => !logImageUrls[id]);
+    if (ids.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const blobs = await getImageBlobs(ids);
+      if (cancelled) return;
+      const newUrls = {};
+      for (const [id, blob] of blobs.entries()) newUrls[id] = URL.createObjectURL(blob);
+      setLogImageUrls(prev => ({ ...prev, ...newUrls }));
+    })();
+    return () => { cancelled = true; };
+  }, [expandedMonths, data.logs]);
+
+  const toggleMonth = (month) => setExpandedMonths(prev => ({ ...prev, [month]: !prev[month] }));
+
+  const moodEmoji = (mood) => mood === "happy" ? "😄" : mood === "normal" ? "🙂" : "😢";
+  const monthLabel = (m) => { const [y, mo] = m.split("-"); return `${y}年${parseInt(mo)}月`; };
+
   return (
     <div style={{ padding: "20px 16px 80px" }}>
       <Card style={{ textAlign: "center", marginBottom: 16 }}>
@@ -746,22 +861,75 @@ function ProfilePage({ data, onReset }) {
         ))}
       </div>
 
-      <Card style={{ marginBottom: 12 }}>
-        <h3 style={{ color: PASTEL.text, fontSize: 14, marginBottom: 12 }}>最近日记</h3>
-        {data.logs.slice(-5).reverse().map((log, i) => (
-          <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start", marginBottom: 12, paddingBottom: 12, borderBottom: i < 4 ? `1px solid ${PASTEL.pinkLight}` : "none" }}>
-            <div style={{ fontSize: 22 }}>{log.mood === "happy" ? "😄" : log.mood === "normal" ? "🙂" : "😢"}</div>
-            <div>
-              <div style={{ fontSize: 12, color: PASTEL.textMuted }}>{log.date}</div>
-              <div style={{ fontSize: 13, color: PASTEL.text, marginTop: 2 }}>{log.note || "（没有留言）"}</div>
-              {(log.images?.length > 0) && (
-                <div style={{ fontSize: 11, color: PASTEL.textMuted, marginTop: 4 }}>📷 {log.images.length} 张图片</div>
-              )}
-            </div>
+      {/* 按月份归类的日记 */}
+      <div style={{ marginBottom: 12 }}>
+        <h3 style={{ color: PASTEL.text, fontSize: 15, marginBottom: 12 }}>📅 日记回顾</h3>
+        {monthGroups.length === 0 && (
+          <Card><p style={{ color: PASTEL.textMuted, fontSize: 13, textAlign: "center", margin: 0 }}>还没有日记记录</p></Card>
+        )}
+        {monthGroups.map(({ month, logs }) => (
+          <div key={month} style={{ marginBottom: 10 }}>
+            <button onClick={() => toggleMonth(month)} style={{
+              width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between",
+              padding: "12px 16px", borderRadius: expandedMonths[month] ? "14px 14px 0 0" : 14,
+              background: PASTEL.pinkLight, border: `1px solid ${PASTEL.pinkLight}`,
+              cursor: "pointer", color: PASTEL.text, fontWeight: 700, fontSize: 14,
+              transition: "border-radius 0.2s",
+            }}>
+              <span>🗓 {monthLabel(month)}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12, color: PASTEL.pinkDark, fontWeight: 600, background: PASTEL.white, borderRadius: 10, padding: "2px 8px" }}>
+                  {logs.length} 条
+                </span>
+                <span style={{ fontSize: 16, color: PASTEL.pinkDark, transform: expandedMonths[month] ? "rotate(180deg)" : "none", transition: "transform 0.2s", display: "inline-block" }}>▾</span>
+              </span>
+            </button>
+            {expandedMonths[month] && (
+              <div style={{ background: PASTEL.card, border: `1px solid ${PASTEL.pinkLight}`, borderTop: "none", borderRadius: "0 0 14px 14px", padding: "4px 0" }}>
+                {logs.map((log, i) => (
+                  <div key={i} style={{
+                    display: "flex", gap: 10, alignItems: "flex-start",
+                    padding: "10px 14px",
+                    borderBottom: i < logs.length - 1 ? `1px solid ${PASTEL.pinkLight}` : "none",
+                  }}>
+                    <div style={{ fontSize: 20, marginTop: 1 }}>{moodEmoji(log.mood)}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 12, color: PASTEL.textMuted }}>{log.date}</span>
+                        {log.time && <span style={{ fontSize: 11, color: PASTEL.textLight }}>· {log.time}</span>}
+                        {log.moodText && (
+                          <span style={{ fontSize: 12, background: PASTEL.pinkLight, color: PASTEL.pinkDark, borderRadius: 8, padding: "1px 7px" }}>
+                            {log.moodText}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 13, color: PASTEL.text, marginTop: 3 }}>{log.note || "（没有留言）"}</div>
+                      {(log.images?.length > 0) && (
+                        <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {log.images.map(id => (
+                            <div key={id} onClick={() => logImageUrls[id] && setLightboxSrc(logImageUrls[id])}
+                              style={{
+                                width: 56, height: 56, borderRadius: 8, overflow: "hidden",
+                                background: PASTEL.pinkLight, border: `1px solid ${PASTEL.peach}`,
+                                display: "flex", alignItems: "center", justifyContent: "center",
+                                cursor: logImageUrls[id] ? "zoom-in" : "default",
+                                fontSize: 10, color: PASTEL.textMuted, flexShrink: 0,
+                              }}>
+                              {logImageUrls[id] ? (
+                                <img src={logImageUrls[id]} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                              ) : "📷"}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ))}
-        {data.logs.length === 0 && <p style={{ color: PASTEL.textMuted, fontSize: 13, textAlign: "center" }}>还没有日记记录</p>}
-      </Card>
+      </div>
 
       {!showConfirm ? (
         <button onClick={() => setShowConfirm(true)}
@@ -780,6 +948,7 @@ function ProfilePage({ data, onReset }) {
           </div>
         </Card>
       )}
+      {lightboxSrc && <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />}
     </div>
   );
 }
@@ -828,7 +997,7 @@ export default function App() {
     setData(newData);
   };
 
-  const handleSubmitDiary = useCallback(async (mood, goal, note, imageFiles = []) => {
+  const handleSubmitDiary = useCallback(async (mood, goal, note, imageFiles = [], moodText = "") => {
     const today = getTodayStr();
     let d = { ...data };
     const todayLogs = d.logs.filter(l => l.date === today);
@@ -876,6 +1045,7 @@ export default function App() {
     d.logs = [...d.logs, {
       date: today,
       mood,
+      moodText,
       goal,
       note,
       images: imageIds,
